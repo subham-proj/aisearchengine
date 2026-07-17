@@ -2,21 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { searchProducts } from "@/lib/typesense/search";
 
-const MAX_PER_PAGE = 50;
-
 /** Clamps a query-param number to a positive integer, falling back to a default. */
-function positiveIntParam(raw: string | null, fallback: number, max?: number): number {
+function positiveIntParam(raw: string | null, fallback: number): number {
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
     return fallback;
   }
-  return max ? Math.min(value, max) : value;
+  return value;
 }
 
 /**
- * Proxies a product search to Typesense. `q` is required; `page`/`per_page`
- * are optional and defaulted/clamped. Runs server-side so the admin API key
- * never reaches the browser.
+ * Proxies a full product search to Typesense (multi_search, 80/20 hybrid, 10
+ * per page). `q` is required; `page` is optional and defaulted/clamped. Runs
+ * server-side so the admin API key never reaches the browser.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -30,10 +28,9 @@ export async function GET(request: NextRequest) {
   }
 
   const page = positiveIntParam(searchParams.get("page"), 1);
-  const perPage = positiveIntParam(searchParams.get("per_page"), 10, MAX_PER_PAGE);
 
   try {
-    const response = await searchProducts({ q, page, perPage });
+    const response = await searchProducts({ q, page });
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     console.error("Typesense search failed", error);

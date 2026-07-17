@@ -24,6 +24,11 @@ export interface ProductSearchResponse {
   results: ProductDocument[];
 }
 
+/** Type-ahead payload returned by `GET /api/suggest`. */
+export interface ProductSuggestResponse {
+  suggestions: ProductDocument[];
+}
+
 /** Standard error body returned by the API routes. */
 export interface ApiErrorResponse {
   error: string;
