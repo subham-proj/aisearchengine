@@ -128,3 +128,54 @@
     @apply font-sans;
   }
 }
+
+@layer utilities {
+  /* Subtle grid + top radial glow used as the page backdrop. Adapts to light
+     and dark via color-mix against the foreground token. */
+  .bg-app {
+    background-color: var(--background);
+    background-image:
+      radial-gradient(
+        48rem 32rem at 50% -8%,
+        color-mix(in oklch, var(--primary) 10%, transparent),
+        transparent 70%
+      ),
+      linear-gradient(
+        to right,
+        color-mix(in oklch, var(--foreground) 4.5%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklch, var(--foreground) 4.5%, transparent) 1px,
+        transparent 1px
+      );
+    background-size:
+      100% 100%,
+      3rem 3rem,
+      3rem 3rem;
+    background-attachment: fixed;
+  }
+
+  /* Moving-sheen shimmer for loading skeletons — more premium than a bare
+     pulse. Apply to a relatively-positioned, overflow-hidden element. */
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklch, var(--foreground) 8%, transparent),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  @keyframes shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+}
