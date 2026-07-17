@@ -3,7 +3,7 @@ import type { CollectionCreateSchema } from "typesense";
 import {
   EMBEDDING_MODEL,
   PRODUCTS_COLLECTION,
-  getTypesenseClient,
+  getTypesenseAdminClient,
 } from "@/lib/typesense/client";
 
 /**
@@ -45,6 +45,6 @@ export const PRODUCTS_SCHEMA: CollectionCreateSchema = {
  * collection already exists — callers should surface that as non-fatal.
  */
 export async function createProductsCollection() {
-  const client = getTypesenseClient();
+  const client = getTypesenseAdminClient();
   return client.collections().create(PRODUCTS_SCHEMA);
 }
