@@ -28,7 +28,7 @@ export function SearchResults({ search, query, onExample }: SearchResultsProps) 
   if (search.status === "idle") {
     return (
       <EmptyState
-        icon={<Sparkles className="size-7" />}
+        icon={<Search className="size-7" />}
         title="Search the catalog"
         description="Find products by name, description, or meaning — press Enter or pick a suggestion to see full results."
       >
@@ -146,7 +146,7 @@ function EmptyState({
   variant?: "default" | "destructive";
 }) {
   return (
-    <div className="animate-in fade-in duration-500 flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed py-20 text-center">
+    <div className="animate-in fade-in duration-500 flex flex-col items-center justify-center gap-4 text-center">
       <div
         className={
           variant === "destructive"

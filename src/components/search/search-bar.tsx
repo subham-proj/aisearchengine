@@ -85,7 +85,7 @@ export function SearchBar({ value, onChange, onSubmit, isSearching }: SearchBarP
           onBlur={() => {
             blurTimeout.current = setTimeout(() => setOpen(false), 120);
           }}
-          placeholder="Search products by name, description, or meaning…"
+          placeholder="Start Typing..."
           aria-label="Search products"
           aria-expanded={showDropdown}
           role="combobox"

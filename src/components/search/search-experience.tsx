@@ -27,21 +27,20 @@ export function SearchExperience() {
       <header className="flex flex-col items-center gap-5 pt-16 pb-10 text-center sm:pt-24">
         <span className="inline-flex items-center gap-2 rounded-full border bg-card/70 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
           <Sparkles className="size-3.5 text-violet-500" />
-          Powered by Typesense · hybrid keyword + semantic search
+          Powered by Typesense
         </span>
 
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-violet-500 to-indigo-500 text-white shadow-lg shadow-violet-500/25">
-            <Search className="size-5" />
+            <Sparkles className="size-5" />
           </span>
           <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
-            Product Search
+            AI Search Engine
           </h1>
         </div>
 
         <p className="max-w-xl text-balance text-muted-foreground">
-          Search 1,000 products by name, description, or meaning. Start typing
-          for instant suggestions, then press Enter for full results.
+          Search 1,000+ products using names, descriptions, or natural language.
         </p>
       </header>
 
@@ -56,7 +55,11 @@ export function SearchExperience() {
       </div>
 
       <div className="pt-10">
-        <SearchResults search={search} query={submittedQuery} onExample={submit} />
+        <SearchResults
+          search={search}
+          query={submittedQuery}
+          onExample={submit}
+        />
       </div>
     </div>
   );
