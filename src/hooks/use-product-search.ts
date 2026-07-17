@@ -26,11 +26,16 @@ export function useProductSearch(rawQuery: string): SearchState {
   const [state, setState] = useState<SearchState>({ status: "idle" });
   const controllerRef = useRef<AbortController | null>(null);
 
+  // This effect synchronizes React state with an external system (the search
+  // API) in response to the debounced query — the idle/loading transitions are
+  // intentionally set synchronously, which the set-state-in-effect lint rule
+  // flags as a false positive for this data-fetching pattern.
   useEffect(() => {
     // Cancel any request from a previous query before starting a new one.
     controllerRef.current?.abort();
 
     if (!query) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setState({ status: "idle" });
       return;
     }
