@@ -1,11 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { PackageSearch, Search, SearchX, Sparkles } from "lucide-react";
+import { Loader2, PackageSearch, Search, SearchX, Sparkles } from "lucide-react";
 
 import { ProductCard } from "@/components/search/product-card";
 import { ProductCardSkeleton } from "@/components/search/product-card-skeleton";
-import type { SearchState } from "@/hooks/use-product-search";
+import { Button } from "@/components/ui/button";
+import type { ProductSearch } from "@/hooks/use-product-search";
 
 const SKELETON_COUNT = 8;
 const EXAMPLE_QUERIES = [
@@ -17,19 +18,19 @@ const EXAMPLE_QUERIES = [
 ];
 
 interface SearchResultsProps {
-  state: SearchState;
+  search: ProductSearch;
   query: string;
   onExample: (query: string) => void;
 }
 
 /** Renders the search state machine: idle / loading / error / empty / results. */
-export function SearchResults({ state, query, onExample }: SearchResultsProps) {
-  if (state.status === "idle") {
+export function SearchResults({ search, query, onExample }: SearchResultsProps) {
+  if (search.status === "idle") {
     return (
       <EmptyState
         icon={<Sparkles className="size-7" />}
         title="Search the catalog"
-        description="Find products by name, description, or meaning — results are ranked by hybrid keyword + AI similarity."
+        description="Find products by name, description, or meaning — press Enter or pick a suggestion to see full results."
       >
         <div className="flex flex-wrap justify-center gap-2 pt-2">
           {EXAMPLE_QUERIES.map((example) => (
@@ -48,7 +49,7 @@ export function SearchResults({ state, query, onExample }: SearchResultsProps) {
     );
   }
 
-  if (state.status === "loading") {
+  if (search.status === "loading") {
     return (
       <ResultsGrid>
         {Array.from({ length: SKELETON_COUNT }).map((_, index) => (
@@ -58,18 +59,18 @@ export function SearchResults({ state, query, onExample }: SearchResultsProps) {
     );
   }
 
-  if (state.status === "error") {
+  if (search.status === "error") {
     return (
       <EmptyState
         variant="destructive"
         icon={<SearchX className="size-7" />}
         title="Something went wrong"
-        description={state.message}
+        description={search.message ?? "Search failed. Please try again."}
       />
     );
   }
 
-  if (state.results.length === 0) {
+  if (search.results.length === 0) {
     return (
       <EmptyState
         icon={<PackageSearch className="size-7" />}
@@ -80,16 +81,16 @@ export function SearchResults({ state, query, onExample }: SearchResultsProps) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
         <span className="font-semibold text-foreground">
-          {state.found.toLocaleString("en-IN")}
+          {search.found.toLocaleString("en-IN")}
         </span>{" "}
-        result{state.found === 1 ? "" : "s"} for{" "}
+        result{search.found === 1 ? "" : "s"} for{" "}
         <span className="font-medium text-foreground">“{query}”</span>
       </p>
       <ResultsGrid>
-        {state.results.map((product, index) => (
+        {search.results.map((product, index) => (
           <div
             key={product.product_id}
             className="animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500"
@@ -99,6 +100,26 @@ export function SearchResults({ state, query, onExample }: SearchResultsProps) {
           </div>
         ))}
       </ResultsGrid>
+
+      {search.hasMore ? (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={search.loadMore}
+            disabled={search.loadingMore}
+          >
+            {search.loadingMore ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Loading…
+              </>
+            ) : (
+              <>Load more</>
+            )}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

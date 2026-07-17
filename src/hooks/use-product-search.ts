@@ -1,72 +1,100 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useDebouncedValue } from "@/hooks/use-debounce";
 import type { ProductDocument, ProductSearchResponse } from "@/types/product";
 
-export type SearchState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "success"; results: ProductDocument[]; found: number }
-  | { status: "error"; message: string };
+interface SearchState {
+  status: "idle" | "loading" | "success" | "error";
+  results: ProductDocument[];
+  found: number;
+  page: number;
+  message?: string;
+  loadingMore: boolean;
+}
 
-const DEBOUNCE_MS = 300;
+export interface ProductSearch {
+  status: SearchState["status"];
+  results: ProductDocument[];
+  found: number;
+  hasMore: boolean;
+  loadingMore: boolean;
+  message?: string;
+  loadMore: () => void;
+}
+
+const IDLE: SearchState = {
+  status: "idle",
+  results: [],
+  found: 0,
+  page: 0,
+  loadingMore: false,
+};
+
+async function fetchPage(
+  query: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<ProductSearchResponse> {
+  const res = await fetch(
+    `/api/search?q=${encodeURIComponent(query)}&page=${page}`,
+    { signal },
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Search failed (${res.status})`);
+  }
+  return res.json() as Promise<ProductSearchResponse>;
+}
 
 /**
- * Debounced product search against `GET /api/search`.
- *
- * The raw query is debounced, then each debounced change fires a fetch while
- * aborting any previous in-flight request via AbortController. Aborted
- * requests are ignored, so rapid typing settles to exactly one result set with
- * no stale-response races.
+ * Full product search driven by a *submitted* query (not per-keystroke).
+ * Fetches page 1 whenever `query` changes and exposes `loadMore()` to append
+ * the next page. Superseded requests are aborted to avoid stale-result races.
  */
-export function useProductSearch(rawQuery: string): SearchState {
-  const query = useDebouncedValue(rawQuery.trim(), DEBOUNCE_MS);
-  const [state, setState] = useState<SearchState>({ status: "idle" });
+export function useProductSearch(query: string): ProductSearch {
+  const [state, setState] = useState<SearchState>(IDLE);
   const controllerRef = useRef<AbortController | null>(null);
+  // Mirror of state read synchronously from event handlers (loadMore), and a
+  // guard flag set synchronously to survive React StrictMode double-invokes.
+  const stateRef = useRef(state);
+  const loadingMoreRef = useRef(false);
 
-  // This effect synchronizes React state with an external system (the search
-  // API) in response to the debounced query — the idle/loading transitions are
-  // intentionally set synchronously, which the set-state-in-effect lint rule
-  // flags as a false positive for this data-fetching pattern.
   useEffect(() => {
-    // Cancel any request from a previous query before starting a new one.
+    stateRef.current = state;
+  }, [state]);
+
+  // Reset + fetch page 1 whenever the submitted query changes.
+  useEffect(() => {
     controllerRef.current?.abort();
+    loadingMoreRef.current = false;
 
     if (!query) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setState({ status: "idle" });
+      setState(IDLE);
       return;
     }
 
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ status: "loading" });
+    setState({ ...IDLE, status: "loading" });
 
-    fetch(`/api/search?q=${encodeURIComponent(query)}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error ?? `Search failed (${res.status})`);
-        }
-        return res.json() as Promise<ProductSearchResponse>;
-      })
+    fetchPage(query, 1, controller.signal)
       .then((data) => {
         setState({
           status: "success",
           results: data.results,
           found: data.found,
+          page: 1,
+          loadingMore: false,
         });
       })
       .catch((error: unknown) => {
-        // A superseded request was aborted — leave state for the newer one.
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
         setState({
+          ...IDLE,
           status: "error",
           message: error instanceof Error ? error.message : "Something went wrong",
         });
@@ -75,5 +103,46 @@ export function useProductSearch(rawQuery: string): SearchState {
     return () => controller.abort();
   }, [query]);
 
-  return state;
+  const loadMore = useCallback(() => {
+    const current = stateRef.current;
+    const hasMore = current.results.length < current.found;
+    if (current.status !== "success" || loadingMoreRef.current || !hasMore) {
+      return;
+    }
+
+    loadingMoreRef.current = true;
+    const nextPage = current.page + 1;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setState((prev) => ({ ...prev, loadingMore: true }));
+
+    fetchPage(query, nextPage, controller.signal)
+      .then((data) => {
+        loadingMoreRef.current = false;
+        setState((prev) => ({
+          ...prev,
+          results: [...prev.results, ...data.results],
+          found: data.found,
+          page: nextPage,
+          loadingMore: false,
+        }));
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        loadingMoreRef.current = false;
+        setState((prev) => ({ ...prev, loadingMore: false }));
+      });
+  }, [query]);
+
+  return {
+    status: state.status,
+    results: state.results,
+    found: state.found,
+    hasMore: state.results.length < state.found,
+    loadingMore: state.loadingMore,
+    message: state.message,
+    loadMore,
+  };
 }

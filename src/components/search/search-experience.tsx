@@ -7,10 +7,20 @@ import { SearchBar } from "@/components/search/search-bar";
 import { SearchResults } from "@/components/search/search-results";
 import { useProductSearch } from "@/hooks/use-product-search";
 
-/** Client orchestrator: owns the query input and wires it to the search state. */
+/**
+ * Client orchestrator. Separates the live input (`inputValue`, drives the
+ * suggestion dropdown inside SearchBar) from the `submittedQuery` (drives the
+ * full multi_search results grid).
+ */
 export function SearchExperience() {
-  const [query, setQuery] = useState("");
-  const state = useProductSearch(query);
+  const [inputValue, setInputValue] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const search = useProductSearch(submittedQuery);
+
+  function submit(query: string) {
+    setInputValue(query);
+    setSubmittedQuery(query.trim());
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-24">
@@ -30,26 +40,23 @@ export function SearchExperience() {
         </div>
 
         <p className="max-w-xl text-balance text-muted-foreground">
-          Search 1,000 products by name, description, or meaning. Results are
-          ranked by a blend of keyword relevance and AI similarity.
+          Search 1,000 products by name, description, or meaning. Start typing
+          for instant suggestions, then press Enter for full results.
         </p>
       </header>
 
       {/* Sticky so the search bar stays reachable while scrolling results. */}
       <div className="sticky top-4 z-30 mx-auto max-w-2xl">
         <SearchBar
-          value={query}
-          onChange={setQuery}
-          isLoading={state.status === "loading"}
+          value={inputValue}
+          onChange={setInputValue}
+          onSubmit={submit}
+          isSearching={search.status === "loading"}
         />
       </div>
 
       <div className="pt-10">
-        <SearchResults
-          state={state}
-          query={query.trim()}
-          onExample={setQuery}
-        />
+        <SearchResults search={search} query={submittedQuery} onExample={submit} />
       </div>
     </div>
   );
