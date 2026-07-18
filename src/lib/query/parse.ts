@@ -15,6 +15,10 @@ const SORT_VALUES: readonly SortIntent[] = [
   "popularity_desc",
 ];
 
+/** Ratings live on a 0–5 scale. */
+const MIN_RATING = 0;
+const MAX_RATING = 5;
+
 /**
  * Structured constraints extracted from a natural-language query. The LLM's
  * only job is to produce this; the Typesense filter/sort strings are built from
@@ -32,9 +36,29 @@ export interface ParsedQuery {
   sort: SortIntent | null;
 }
 
-/** Timeout for the Groq request itself (queue wait from the rate limiter is separate). */
-const REQUEST_TIMEOUT_MS = 3000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 3000;
+const DEFAULT_PARSE_DEADLINE_MS = 8000;
 const CACHE_LIMIT = 500;
+const MAX_TOKENS = 512;
+
+/** Reads a positive-integer env override, falling back to `fallback`. */
+function envMs(name: string, fallback: number): number {
+  const raw = Number(process.env[name]);
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
+
+/** Timeout for the Groq request itself (queue wait from the rate limiter is separate). */
+function requestTimeoutMs(): number {
+  return envMs("GROQ_REQUEST_TIMEOUT_MS", DEFAULT_REQUEST_TIMEOUT_MS);
+}
+
+/**
+ * Hard ceiling on the whole parse (queue wait + request). If exceeded we fall
+ * back to plain search so `/api/search` never hangs behind a saturated queue.
+ */
+function parseDeadlineMs(): number {
+  return envMs("GROQ_PARSE_DEADLINE_MS", DEFAULT_PARSE_DEADLINE_MS);
+}
 
 const globalForParse = globalThis as unknown as {
   __queryParseCache?: Map<string, ParsedQuery>;
@@ -48,7 +72,7 @@ function cache(): Map<string, ParsedQuery> {
 }
 
 /** The no-op parse used when the LLM is unavailable or errors: plain search, no filters. */
-function passthrough(q: string): ParsedQuery {
+export function passthrough(q: string): ParsedQuery {
   return {
     search_terms: q,
     price_min: null,
@@ -82,12 +106,19 @@ function systemPrompt(categories: string[]): string {
   ].join("\n");
 }
 
-function coerceNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+/** Non-negative finite number, else null. */
+function coercePrice(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
 }
 
-/** Validates the raw LLM JSON into a ParsedQuery, dropping anything malformed or out of range. */
-function coerce(
+/**
+ * Validates raw LLM JSON into a ParsedQuery, dropping anything malformed or out
+ * of range. Exported for unit testing — this is the trust boundary between the
+ * model's output and the query we run.
+ */
+export function coerceParsedQuery(
   raw: unknown,
   q: string,
   categories: string[],
@@ -97,7 +128,15 @@ function coerce(
   const search_terms =
     typeof obj.search_terms === "string" ? obj.search_terms : q;
 
-  const min_rating = coerceNumber(obj.min_rating);
+  const rawRating =
+    typeof obj.min_rating === "number" && Number.isFinite(obj.min_rating)
+      ? obj.min_rating
+      : null;
+  const min_rating =
+    rawRating === null
+      ? null
+      : Math.max(MIN_RATING, Math.min(MAX_RATING, rawRating));
+
   const category =
     typeof obj.category === "string" && categories.includes(obj.category)
       ? obj.category
@@ -107,14 +146,34 @@ function coerce(
       ? (obj.sort as SortIntent)
       : null;
 
-  return {
-    search_terms,
-    price_min: coerceNumber(obj.price_min),
-    price_max: coerceNumber(obj.price_max),
-    min_rating: min_rating === null ? null : Math.max(0, Math.min(5, min_rating)),
-    category,
-    sort,
-  };
+  let price_min = coercePrice(obj.price_min);
+  let price_max = coercePrice(obj.price_max);
+  // Swap an inverted range rather than emit an always-empty filter.
+  if (price_min !== null && price_max !== null && price_min > price_max) {
+    [price_min, price_max] = [price_max, price_min];
+  }
+
+  return { search_terms, price_min, price_max, min_rating, category, sort };
+}
+
+/** Rejects after `ms` so a saturated rate-limit queue can't hang the request. */
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Query parse exceeded ${ms}ms`)),
+      ms,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 /**
@@ -136,25 +195,28 @@ export async function parseSearchQuery(
   if (!isGroqConfigured()) return passthrough(q);
 
   try {
-    const parsed = await scheduleRateLimited(async () => {
-      const client = getGroqClient();
-      const completion = await client.chat.completions.create(
-        {
-          model: GROQ_MODEL,
-          temperature: 0,
-          max_tokens: 512,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: systemPrompt(categories) },
-            { role: "user", content: q },
-          ],
-        },
-        { timeout: REQUEST_TIMEOUT_MS },
-      );
+    const parsed = await withDeadline(
+      scheduleRateLimited(async () => {
+        const client = getGroqClient();
+        const completion = await client.chat.completions.create(
+          {
+            model: GROQ_MODEL,
+            temperature: 0,
+            max_tokens: MAX_TOKENS,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: systemPrompt(categories) },
+              { role: "user", content: q },
+            ],
+          },
+          { timeout: requestTimeoutMs() },
+        );
 
-      const content = completion.choices[0]?.message?.content ?? "{}";
-      return coerce(JSON.parse(content), q, categories);
-    });
+        const content = completion.choices[0]?.message?.content ?? "{}";
+        return coerceParsedQuery(JSON.parse(content), q, categories);
+      }),
+      parseDeadlineMs(),
+    );
 
     const store = cache();
     if (store.size >= CACHE_LIMIT) {

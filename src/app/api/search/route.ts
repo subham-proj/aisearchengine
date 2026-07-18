@@ -2,13 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { searchProducts } from "@/lib/typesense/search";
 
-/** Clamps a query-param number to a positive integer, falling back to a default. */
-function positiveIntParam(raw: string | null, fallback: number): number {
+/** Guardrails on user-supplied params: reject absurd queries, cap pagination depth. */
+const MAX_QUERY_LENGTH = 256;
+const MAX_PAGE = 100;
+
+/**
+ * Clamps a query-param number to a positive integer within `[1, max]`, falling
+ * back to a default for missing/invalid input.
+ */
+function pageParam(raw: string | null, fallback: number, max: number): number {
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
     return fallback;
   }
-  return value;
+  return Math.min(value, max);
 }
 
 /**
@@ -27,7 +34,14 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const page = positiveIntParam(searchParams.get("page"), 1);
+  if (q.length > MAX_QUERY_LENGTH) {
+    return NextResponse.json(
+      { error: `Query too long (max ${MAX_QUERY_LENGTH} characters)` },
+      { status: 400 },
+    );
+  }
+
+  const page = pageParam(searchParams.get("page"), 1, MAX_PAGE);
 
   try {
     const response = await searchProducts({ q, page });

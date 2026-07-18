@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ProductDocument, ProductSearchResponse } from "@/types/product";
+import type {
+  ApiErrorResponse,
+  ProductDocument,
+  ProductSearchResponse,
+} from "@/types/product";
 
 interface SearchState {
   status: "idle" | "loading" | "success" | "error";
@@ -41,7 +45,9 @@ async function fetchPage(
     { signal },
   );
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
+    const body = (await res
+      .json()
+      .catch(() => ({}))) as Partial<ApiErrorResponse>;
     throw new Error(body.error ?? `Search failed (${res.status})`);
   }
   return res.json() as Promise<ProductSearchResponse>;

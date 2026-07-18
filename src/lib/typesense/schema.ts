@@ -5,6 +5,10 @@ import {
   PRODUCTS_COLLECTION,
   getTypesenseAdminClient,
 } from "@/lib/typesense/client";
+import {
+  EMBEDDING_SOURCE_FIELDS,
+  ProductField,
+} from "@/lib/typesense/fields";
 
 /**
  * Products collection schema. The `embedding` field is an auto-embedding
@@ -19,24 +23,24 @@ import {
 export const PRODUCTS_SCHEMA: CollectionCreateSchema = {
   name: PRODUCTS_COLLECTION,
   fields: [
-    { name: "product_id", type: "string" },
-    { name: "product_name", type: "string" },
-    { name: "product_image", type: "string", index: false, optional: true },
-    { name: "product_category", type: "string", facet: true },
-    { name: "description", type: "string" },
-    { name: "price", type: "float" },
-    { name: "avgrating", type: "float" },
-    { name: "rating_count", type: "int32" },
+    { name: ProductField.ID, type: "string" },
+    { name: ProductField.NAME, type: "string" },
+    { name: ProductField.IMAGE, type: "string", index: false, optional: true },
+    { name: ProductField.CATEGORY, type: "string", facet: true },
+    { name: ProductField.DESCRIPTION, type: "string" },
+    { name: ProductField.PRICE, type: "float" },
+    { name: ProductField.AVG_RATING, type: "float" },
+    { name: ProductField.RATING_COUNT, type: "int32" },
     {
-      name: "embedding",
+      name: ProductField.EMBEDDING,
       type: "float[]",
       embed: {
-        from: ["product_name", "description", "product_category"],
+        from: [...EMBEDDING_SOURCE_FIELDS],
         model_config: { model_name: EMBEDDING_MODEL },
       },
     },
   ],
-  default_sorting_field: "rating_count",
+  default_sorting_field: ProductField.RATING_COUNT,
 };
 
 /**

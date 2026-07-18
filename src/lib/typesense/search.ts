@@ -1,4 +1,10 @@
 import { getTypesenseClient, PRODUCTS_COLLECTION } from "@/lib/typesense/client";
+import {
+  ProductField,
+  QUERY_BY_HYBRID,
+  QUERY_BY_TEXT,
+  WILDCARD_QUERY,
+} from "@/lib/typesense/fields";
 import { buildFilterBy, buildSortBy } from "@/lib/typesense/filters";
 import { parseSearchQuery } from "@/lib/query/parse";
 import type { ProductDocument, ProductSearchResponse } from "@/types/product";
@@ -12,35 +18,47 @@ const globalForSearch = globalThis as unknown as {
   __productCategories?: string[];
 };
 
+/** Upper bound on distinct categories fetched for the parser prompt. */
+const MAX_FACET_VALUES = 250;
+
 /**
  * Distinct `product_category` values, fetched once via a facet query and cached
  * on `globalThis`. Feeds the LLM query parser (so it can map "keyboards" to the
  * exact catalog category) and validates the category it returns.
+ *
+ * On failure it returns an empty list (and does not cache it) rather than
+ * throwing — search should still work without category mapping, and a
+ * transient Typesense error should not permanently poison the cache.
  */
 export async function getProductCategories(): Promise<string[]> {
   if (globalForSearch.__productCategories) {
     return globalForSearch.__productCategories;
   }
 
-  const client = getTypesenseClient();
-  const result = await client
-    .collections<ProductDocument>(PRODUCTS_COLLECTION)
-    .documents()
-    .search({
-      q: "*",
-      query_by: "product_name",
-      facet_by: "product_category",
-      max_facet_values: 250,
-      per_page: 0,
-    });
+  try {
+    const client = getTypesenseClient();
+    const result = await client
+      .collections<ProductDocument>(PRODUCTS_COLLECTION)
+      .documents()
+      .search({
+        q: WILDCARD_QUERY,
+        query_by: ProductField.NAME,
+        facet_by: ProductField.CATEGORY,
+        max_facet_values: MAX_FACET_VALUES,
+        per_page: 0,
+      });
 
-  const counts =
-    result.facet_counts?.find((f) => f.field_name === "product_category")
-      ?.counts ?? [];
-  const categories = counts.map((c) => c.value);
+    const counts =
+      result.facet_counts?.find((f) => f.field_name === ProductField.CATEGORY)
+        ?.counts ?? [];
+    const categories = counts.map((c) => c.value);
 
-  globalForSearch.__productCategories = categories;
-  return categories;
+    globalForSearch.__productCategories = categories;
+    return categories;
+  } catch (error) {
+    console.error("Failed to fetch product categories", error);
+    return [];
+  }
 }
 
 /**
@@ -67,7 +85,7 @@ export async function searchProducts({
 
   const terms = parsed.search_terms.trim();
   const hasTerms = terms.length > 0;
-  const searchQ = hasTerms ? terms : "*";
+  const searchQ = hasTerms ? terms : WILDCARD_QUERY;
 
   const { results } = await client.multiSearch.perform<[ProductDocument]>({
     searches: [
@@ -76,15 +94,15 @@ export async function searchProducts({
         q: searchQ,
         // Only blend in the embedding (and vector query) when there are real
         // keywords to embed; a wildcard match has no text to vectorize.
-        query_by: hasTerms
-          ? "product_name,description,embedding"
-          : "product_name,description",
+        query_by: hasTerms ? QUERY_BY_HYBRID : QUERY_BY_TEXT,
         ...(hasTerms
-          ? { vector_query: `embedding:([], alpha: ${HYBRID_ALPHA})` }
+          ? {
+              vector_query: `${ProductField.EMBEDDING}:([], alpha: ${HYBRID_ALPHA})`,
+            }
           : {}),
         ...(filterBy ? { filter_by: filterBy } : {}),
         ...(sortBy ? { sort_by: sortBy } : {}),
-        exclude_fields: "embedding",
+        exclude_fields: ProductField.EMBEDDING,
         per_page: PER_PAGE,
         page,
       },

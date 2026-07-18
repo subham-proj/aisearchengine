@@ -18,6 +18,16 @@ export function isGroqConfigured(): boolean {
 /** Model used for query parsing. Overridable via env; defaults to a fast Llama instruct model. */
 export const GROQ_MODEL = process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile";
 
+/** Default per-request timeout (ms). Query parsing is latency-sensitive and on the search path. */
+const CLIENT_TIMEOUT_MS = 4000;
+
+/**
+ * Retries kept low on purpose: query parsing sits on the search hot path and
+ * has its own plain-search fallback, so we favor failing fast over the SDK's
+ * default of 2 retries (which can stack multiple timeouts onto one request).
+ */
+const CLIENT_MAX_RETRIES = 1;
+
 /**
  * Returns the singleton Groq client. Throws if `GROQ_API_KEY` is missing —
  * callers should gate on `isGroqConfigured()` first so a missing key degrades
@@ -29,7 +39,11 @@ export function getGroqClient(): Groq {
     if (!apiKey) {
       throw new Error("Missing required environment variable: GROQ_API_KEY");
     }
-    globalForGroq.__groqClient = new Groq({ apiKey });
+    globalForGroq.__groqClient = new Groq({
+      apiKey,
+      timeout: CLIENT_TIMEOUT_MS,
+      maxRetries: CLIENT_MAX_RETRIES,
+    });
   }
   return globalForGroq.__groqClient;
 }
