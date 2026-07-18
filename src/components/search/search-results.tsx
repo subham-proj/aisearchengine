@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Loader2, PackageSearch, Search, SearchX, Sparkles } from "lucide-react";
+import { Loader2, PackageSearch, Search, SearchX } from "lucide-react";
 
 import { ProductCard } from "@/components/search/product-card";
 import { ProductCardSkeleton } from "@/components/search/product-card-skeleton";
@@ -30,7 +30,7 @@ export function SearchResults({ search, query, onExample }: SearchResultsProps) 
       <EmptyState
         icon={<Search className="size-7" />}
         title="Search the catalog"
-        description="Find products by name, description, or meaning — press Enter or pick a suggestion to see full results."
+        description="Find products by name, description, or meaning — press Enter to see results."
       >
         <div className="flex flex-wrap justify-center gap-2 pt-2">
           {EXAMPLE_QUERIES.map((example) => (

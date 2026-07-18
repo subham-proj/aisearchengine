@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 import { SearchBar } from "@/components/search/search-bar";
 import { SearchResults } from "@/components/search/search-results";
 import { useProductSearch } from "@/hooks/use-product-search";
 
 /**
- * Client orchestrator. Separates the live input (`inputValue`, drives the
- * suggestion dropdown inside SearchBar) from the `submittedQuery` (drives the
- * full multi_search results grid).
+ * Client orchestrator. Holds the controlled input (`inputValue`) separately
+ * from the `submittedQuery` (drives the full multi_search results grid), so
+ * results only refresh on an explicit submit.
  */
 export function SearchExperience() {
   const [inputValue, setInputValue] = useState("");

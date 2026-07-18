@@ -3,7 +3,6 @@ import { buildFilterBy, buildSortBy } from "@/lib/typesense/filters";
 import { parseSearchQuery } from "@/lib/query/parse";
 import type { ProductDocument, ProductSearchResponse } from "@/types/product";
 
-const SUGGEST_LIMIT = 5;
 const PER_PAGE = 10;
 // Fusion weight for the vector (semantic) portion of hybrid search:
 // 0.2 => 20% semantic, 80% keyword.
@@ -42,29 +41,6 @@ export async function getProductCategories(): Promise<string[]> {
 
   globalForSearch.__productCategories = categories;
   return categories;
-}
-
-/**
- * Type-ahead suggestions: the original hybrid config (BM25 over
- * product_name/description + semantic embedding), capped at 5 results. Used by
- * the live suggestion dropdown. Intentionally NOT run through the LLM parser —
- * suggestions stay fast and unfiltered.
- */
-export async function suggestProducts(q: string): Promise<ProductDocument[]> {
-  const client = getTypesenseClient();
-
-  const result = await client
-    .collections<ProductDocument>(PRODUCTS_COLLECTION)
-    .documents()
-    .search({
-      q,
-      query_by: "product_name,description,embedding",
-      query_by_weights: "3,2,1",
-      exclude_fields: "embedding",
-      per_page: SUGGEST_LIMIT,
-    });
-
-  return (result.hits ?? []).map((hit) => hit.document);
 }
 
 /**
